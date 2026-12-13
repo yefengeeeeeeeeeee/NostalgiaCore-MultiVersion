@@ -2,7 +2,10 @@
 
 class UDPSocket{
 
-	public $connected, $sock, $server, $port;
+	public $connected; 
+	public $sock;
+	public $server;
+	public $port;
 	function __construct($server, $port, $listen = false, $serverip = "0.0.0.0"){
 		$this->server = $server;
 		$this->port = $port;
@@ -49,7 +52,7 @@ class UDPSocket{
 			$c = socket_select($read, $_, $_, 0, (int)($waitTime*1000000));
 			if($c === false || $c <= 0) return false;
 		}
-		return @socket_recvfrom($this->sock, $buf, 65535, 0, $source, $port);
+		return @socket_recvfrom($this->sock, $buf, 2048, 0, $source, $port); //TODO make it read client's max mtu if exists?
 	}
 
 	public function write($data, $dest, $port){

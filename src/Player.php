@@ -83,8 +83,8 @@ class Player{
 	private $timeout;
 	private $connected = true;
 	private $clientID;
-	private $ip;
-	private $port;
+	public $ip;
+	public $port;
 	private $PROTOCOL = ProtocolInfo::CURRENT_PROTOCOL;
 	private $counter = [0, 0, 0, 0];
 	public $username;
@@ -191,6 +191,9 @@ class Player{
 	 */
 	public function __construct($clientID, $ip, $port, $MTU){
 		$this->bigCnt = 0;
+		//setting it above 1100 may cause issues for players on some servers
+		//(see 236e98be23c7f0d0654ae9af40703e4e4e89516a)
+		//(duplicated here cuz i wanted to remove it)
 		$this->MTU = min($MTU, 1100);
 		$this->server = ServerAPI::request();
 		$this->lastBreak = microtime(true);
@@ -225,8 +228,8 @@ class Player{
 		$this->chatMessagesQueue = new RakNetPacket(RakNetInfo::DATA_PACKET_0);
 		$this->chatMessagesQueue->data = [];
 
-		//$this->server->schedule(20 * 60, [$this, "clearQueue"], [], true);
-		
+		$this->server->schedule(20 * 60, [$this, "clearQueue"], [], true);
+		$this->server->interface->init($this->ip, $this->port);
 		$this->evid[] = $this->server->event("server.close", [$this, "close"]);
 		console("[DEBUG] New Session started with $ip:$port. MTU {$this->MTU}, Client ID {$this->clientID}", true, true, 2);
 	}
@@ -518,6 +521,7 @@ class Player{
 		$pk = new RakNetPacket(RakNetInfo::DATA_PACKET_0);
 		$pk->data[] = $packet;
 		$pk->seqNumber = $this->counter[0]++;
+		//$this->counter[0] += 5000;
 		$pk->sendtime = microtime(true);
 		if($recover !== false){
 			$this->recoveryQueue[$pk->seqNumber] = $pk;
@@ -564,12 +568,6 @@ class Player{
 		if($this->connected === false) return false;
 		if(EventHandler::callEvent(new DataPacketSendEvent($this, $packet)) === BaseEvent::DENY) return false;
 		if(!$this->convertToLocalEIDPacket($packet)) return false;
-
-		$pk = new RakNetPacket(RakNetInfo::DATA_PACKET_0);
-		$pk->data[] = $packet;
-		$pk->seqNumber = $this->counter[0]++;
-		$pk->sendtime = microtime(true);
-
 		$packet->PROTOCOL = $this->PROTOCOL;
 		if(!PacketPool::isPacketExist($packet->pid(), $this->PROTOCOL)) return;
 		$packet->encode();
@@ -578,6 +576,11 @@ class Player{
 		if($len > $MTU){
 			return $this->sendBigPacketAlwaysRecover($packet); //TODO fix
 		}
+
+		$pk = new RakNetPacket(RakNetInfo::DATA_PACKET_0);
+		$pk->data[] = $packet;
+		$pk->seqNumber = $this->counter[0]++;
+		$pk->sendtime = microtime(true);
 
 		$packet->messageIndex = $this->counter[3]++;
 		$packet->reliability = RakNetInfo::RELIABILITY_RELIABLE;
@@ -1789,8 +1792,13 @@ class Player{
 			}
 		}
 	}
-
+	
 	public function handlePacketQueues(){
+		/*$acks = $this->server->interface->maxACKsAllowed["{$this->ip}:{$this->port}"] ?? 0;
+		$nacks = $this->server->interface->maxNACKsAllowed["{$this->ip}:{$this->port}"] ?? 0;
+		
+		console("acK: {$acks} nack: {$nacks}");*/
+		
 		if($this->server->ticks % 40 == 0){ //2s
 			$this->sendPing();
 		}
@@ -1809,7 +1817,7 @@ class Player{
 			$this->close("timeout");
 			return false;
 		}
-
+		
 		if(($ackCnt = count($this->ackQueue)) > 0){
 			rsort($this->ackQueue);
 			$safeCount = (int) (($this->MTU - 1) / 4);
@@ -1923,7 +1931,7 @@ class Player{
 		}
 		
 		foreach($this->packetAlwaysRecoverQueue as $cnt => $data){
-			$maxDelay = (isset($this->chunkCount[$cnt])) ? 1 : 5;
+			$maxDelay = (isset($this->chunkCount[$cnt])) ? 2 : 5;
 			if($time - $data->sendtime >= $maxDelay){
 				$this->resendQueue[$cnt] = $data;
 			}
@@ -2247,6 +2255,11 @@ class Player{
 			//$this->entity->close();
 		}
 	}
+	
+	public function __destruct(){ //pwease dont leak memory >_<
+		$server = ServerAPI::request();
+		$server->interface->clear($this->ip, $this->port);
+	}
 
 	public function save(){
 		if($this->entity instanceof Entity){
@@ -2320,7 +2333,6 @@ class Player{
 	}
 
 	public function entityTick(){
-
 		if($this->isSleeping) ++$this->sleepingTime;
 		if($this->server->difficulty == 0 && $this->entity->counter % (20 * 15) == 0){
 			if($this->entity->health < 20 && $this->entity->health > 0){
@@ -2636,6 +2648,7 @@ class Player{
 					$this->close("Incorrect protocol #" . $packet->protocol1, false);
 					return;
 				}
+				
 				if(preg_match('#[^a-zA-Z0-9_]#', $this->username) > 0 || $this->username === "" || isset(Player::$blacklistedUsernames[$this->iusername]) || strlen($this->iusername) > 16){
 					$this->close("Bad username", false);
 					return;
@@ -4002,23 +4015,27 @@ class Player{
 							$t->setText($packet->line1, $packet->line2, $packet->line3, $packet->line4);
 							break;
 						}
-						$nbt->load($packet->namedtag);
-						$d = array_shift($nbt->tree);
-						if($d["id"] !== TILE_SIGN){
+						$d = $nbt->loadSignNBT($packet->namedtag);
+						if($d === false){
 							$t->spawn($this);
 						}else{
-
 							$t->setText($d["Text1"], $d["Text2"], $d["Text3"], $d["Text4"]);
 						}
 					}
 				}
 				break;
 			case ProtocolInfo::SET_ENTITY_LINK_PACKET:
+				if($this->spawned === false){
+					break;
+				}
 				if($this->entity->riding != 0){
 					$this->entity->setRiding(null);
 				}
 				break;
 			case ProtocolInfo::PLAYER_INPUT_PACKET:
+				if($this->spawned === false){
+					break;
+				}
 				$this->isJumping = $packet->isJumping;
 				$this->isSneaking = $packet->isSneaking;
 				$this->entity->moveForward = $packet->moveForward;
@@ -4322,39 +4339,44 @@ class Player{
 		return true;
 	}
 
+	public $maxRecvPacketSeq = 0;
 	public function handlePacket(RakNetPacket $packet){
 		if($this->connected === true){
 			$time = microtime(true);
 			$this->timeout = $time + 20;
 			switch($packet->pid()){
 				case RakNetInfo::NACK:
-					foreach($packet->packets as $count){
-						if(isset($this->packetAlwaysRecoverQueue[$count])){
-							$this->resendQueue[$count] = $this->packetAlwaysRecoverQueue[$count];
-						}else if(isset($this->recoveryQueue[$count])){
-							$this->resendQueue[$count] =& $this->recoveryQueue[$count];
-							$this->lag[] = $time - $this->recoveryQueue[$count]->sendtime;
-							unset($this->recoveryQueue[$count]);
-						}else{ //lost and wont be recovered
-							++$this->packetStats[1];
+					foreach($packet->packets->sequences as $start => $end){
+						for($count = $start; $count <= $end; ++$count){
+							if(isset($this->packetAlwaysRecoverQueue[$count])){
+								$this->resendQueue[$count] = $this->packetAlwaysRecoverQueue[$count];
+							}else if(isset($this->recoveryQueue[$count])){
+								$this->resendQueue[$count] = $this->recoveryQueue[$count];
+								$this->lag[] = $time - $this->recoveryQueue[$count]->sendtime;
+								unset($this->recoveryQueue[$count]);
+							}else{ //lost and wont be recovered
+								++$this->packetStats[1];
+							}
 						}
 					}
 					break;
 
 				case RakNetInfo::ACK:
 					//if(mt_rand(0, 99) > 50) break;
-					foreach($packet->packets as $count){
-						if(isset($this->packetAlwaysRecoverQueue[$count])){
-							$this->lag[] = $time - $this->packetAlwaysRecoverQueue[$count]->sendtime;
-
+					foreach($packet->packets->sequences as $start => $end){
+						for($count = $start; $count <= $end; ++$count){
+							if(isset($this->packetAlwaysRecoverQueue[$count])){
+								$this->lag[] = $time - $this->packetAlwaysRecoverQueue[$count]->sendtime;
+							}else if(isset($this->recoveryQueue[$count])){
+								$this->lag[] = $time - $this->recoveryQueue[$count]->sendtime;
+							}
+							unset($this->recoveryQueue[$count]);
 							unset($this->packetAlwaysRecoverQueue[$count]);
 							unset($this->chunkCount[$count]);
-						}else if(isset($this->recoveryQueue[$count])){
-							$this->lag[] = $time - $this->recoveryQueue[$count]->sendtime;
-							unset($this->recoveryQueue[$count]);
+							
 							unset($this->resendQueue[$count]);
+							++$this->packetStats[0];
 						}
-						++$this->packetStats[0];
 					}
 					break;
 
@@ -4375,6 +4397,19 @@ class Player{
 				case RakNetInfo::DATA_PACKET_E:
 				case RakNetInfo::DATA_PACKET_F:
 					$this->ackQueue[] = $packet->seqNumber;
+					
+					if($packet->seqNumber > $this->maxRecvPacketSeq){
+						/*
+						TODO send NACKs
+						$diff = $packet->seqNumber - $this->maxRecvPacketSeq;
+						if($diff > 1){
+							console("diff is more than 1, sending nacks");
+							$diff = $diff > 1000 ? 1000 : $diff;
+							$this->nackQueue[$packet->seqNumber] = $packet->seqNumber+$diff;
+						}*/
+						$this->maxRecvPacketSeq = $packet->seqNumber;
+					}
+						
 					$this->receiveQueue[$packet->seqNumber] = [];
 					foreach($packet->data as $pk){
 						$this->receiveQueue[$packet->seqNumber][] = $pk;
