@@ -79,7 +79,7 @@ class MinecraftInterface{
 			$acks = $this->maxACKsAllowed[$id] ?? 0;
 			$nacks = $this->maxNACKsAllowed[$id] ?? 0;
 			if(!static::$LIMIT_ACKS) $acks = $nacks = -1;
-			$packet = RakNetParser::parse($buffer, $source, $port, $acks, $nacks, $ackCnt, $nackCnt); //TODO rewrite this mess later (hai "this code is still horribly ugly, messy, and unmaintainable")
+			$packet = RakNetParser::parse($buffer, $acks, $nacks, $ackCnt, $nackCnt, $source, $port); //TODO rewrite this mess later (hai "this code is still horribly ugly, messy, and unmaintainable")
 			if($packet !== false){
 				if(static::$LIMIT_ACKS && $ackCnt != 0){
 					$pid = $packet->pid();
