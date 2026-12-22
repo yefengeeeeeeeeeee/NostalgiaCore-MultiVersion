@@ -37,6 +37,7 @@ class Player{
 	public static $experimentalHotbar = false;
 	public static $allowDroppingSingleItems = true;
 	public static $disableEmojisInChat = true;
+	public static $maxChunksInQueue = 8;
 	/** @var Config */
 	public $data;
 	/** @var Entity */
@@ -79,6 +80,7 @@ class Player{
 	private $bufferLen = 0;
 	private $evid = [];
 	private $lastMovement = 0;
+	private $lastMovementSequence = -1;
 	private $forceMovement = false;
 	private $timeout;
 	private $connected = true;
@@ -101,10 +103,14 @@ class Player{
 	private $lagStat = 0;
 	public $spawnPosition;
 	private $packetLoss = 0;
-	private $lastChunk = false;
 	private $bigCnt;
 	private $packetStats;
 	private $chunkCount = [];
+	/**
+	 * Chunks sent to the client and not fully acknowledged yet: "X:Z" => [blockX, blockZ, seqNumbers]
+	 * @var array
+	 */
+	private $chunksInQueue = [];
 	private $received = [];
 	
 	/**
@@ -427,6 +433,7 @@ class Player{
 				$this->level->entityList[$this->entity->eid] = $this->entity;
 				$this->level->players[$this->CID] = $this;
 				$this->chunksLoaded = [];
+				$this->chunksInQueue = [];
 				$this->server->api->entity->spawnToAll($this->entity);
 				foreach($this->level->entityList as $e){
 					if($e->eid !== $this->entity->eid){
@@ -966,7 +973,6 @@ class Player{
 		$this->chunkDataSent["$X:$Z"] = true;
 
 		$tiles = $this->server->query("SELECT ID FROM tiles WHERE spawnable = 1 AND level = '{$this->level->getName()}' AND x >= $minX AND x <= $maxX AND z >= $minZ AND z <= $maxZ;");
-		$this->lastChunk = false;
 		if($tiles !== false and $tiles !== true){
 			while(($tile = $tiles->fetchArray(SQLITE3_ASSOC)) !== false){
 				$tile = $this->server->api->tile->getByID($tile["ID"]);
@@ -1000,7 +1006,6 @@ class Player{
 		$minZ = $blockZ;
 		$maxZ = $blockZ + 15;
 		$tiles = $this->server->query("SELECT ID, x, y, z FROM tiles WHERE level = '{$this->level->getName()}' AND x >= $minX AND x <= $maxX AND z >= $minZ AND z <= $maxZ;");
-		$this->lastChunk = false;
 		if($tiles !== false and $tiles !== true){
 			while(($tile = $tiles->fetchArray(SQLITE3_ASSOC)) !== false){
 				$tile = $this->server->api->tile->getByID($tile["ID"]);
@@ -1016,18 +1021,19 @@ class Player{
 			return false;
 		}
 		
-		foreach($this->chunkCount as $count => $t){
-			if(isset($this->packetAlwaysRecoverQueue[$count])){
-				$this->server->schedule(MAX_CHUNK_RATE, [$this, "getNextChunk"], $world);
-				return;
-			}else{
-				unset($this->chunkCount[$count]);
+		foreach($this->chunksInQueue as $key => [$x, $z, $counts]){
+			foreach($counts as $count){
+				if(isset($this->packetAlwaysRecoverQueue[$count])){
+					continue 2;
+				}
 			}
+			unset($this->chunksInQueue[$key]);
+			$this->onChunkReceived($x, $z);
 		}
 
-		if(is_array($this->lastChunk)){
-			$this->onChunkReceived($this->lastChunk[0], $this->lastChunk[1]);
-			$this->lastChunk = false;
+		if(count($this->chunksInQueue) >= self::$maxChunksInQueue){
+			$this->server->schedule(MAX_CHUNK_RATE, [$this, "getNextChunk"], $world);
+			return;
 		}
 
 		$c = key($this->chunksOrder);
@@ -1065,13 +1071,12 @@ class Player{
 		if($cnt === false){
 			return false;
 		}
-
-		$this->chunkCount = [];
-		foreach($cnt as $i => $count){
+		
+		foreach($cnt as $count){
 			$this->chunkCount[$count] = true;
 		}
+		$this->chunksInQueue["$X:$Z"] = [$x, $z, $cnt];
 
-		$this->lastChunk = [$x, $z];
 		if($this->lastOrderX != ((int)$this->entity->x >> 4) || $this->lastOrderZ != ((int)$this->entity->z >> 4)){
 			$this->orderChunks();
 		}
@@ -2249,6 +2254,7 @@ class Player{
 			$this->chunksLoaded = [];
 			$this->chunksOrder = [];
 			$this->chunkCount = [];
+			$this->chunksInQueue = [];
 			$this->craftingItems = [];
 			$this->received = [];
 			unset($this->server->api->chat->lastTells[$this->iusername]);
@@ -2359,6 +2365,27 @@ class Player{
 
 	public function getPing() {
 		return $this->lastPing;
+	}
+
+	/**
+	 * Movement older than the last one handled must be skipped.
+	 * Vanilla clients send it reliable: a newer packet has a bigger message index.
+	 * Unreliable sequenced packets have no message index, a newer one has a bigger sequence index.
+	 * Plain unreliable packets carry neither and are always taken.
+	 */
+	private function isNewMovement(RakNetDataPacket $packet){
+		if(isset($packet->messageIndex) && $packet->messageIndex !== false){
+			if($packet->messageIndex <= $this->lastMovement){
+				return false;
+			}
+			$this->lastMovement = $packet->messageIndex;
+		}else if(isset($packet->seqIndex) && $packet->seqIndex !== false){
+			if($packet->seqIndex <= $this->lastMovementSequence){
+				return false;
+			}
+			$this->lastMovementSequence = $packet->seqIndex;
+		}
+		return true;
 	}
 
 	public function handleDataPacket(RakNetDataPacket $packet){
@@ -2955,8 +2982,7 @@ class Player{
 					break;
 				}
 				
-				if(($this->entity instanceof Entity) && $packet->messageIndex > $this->lastMovement){
-					$this->lastMovement = $packet->messageIndex;
+				if(($this->entity instanceof Entity) && $this->isNewMovement($packet)){
 					//prevent all movement this far - vanilla collisions break there
 					//farther distances(like inf) may cause client and server crash
 					if(abs($packet->x) >= 8388608 || abs($packet->y) >= 8388608 || abs($packet->z) >= 8388608){
