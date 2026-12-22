@@ -64,7 +64,6 @@ class PacketPool{
 		self::registerPacket(ContainerSetContentPacket::class, [6, 7, 8, 9, 10, 11, 12, 13, 14]);
 		self::registerPacket(ContainerSetDataPacket::class, [6, 7, 8, 9, 10, 11, 12, 13, 14]);
 		self::registerPacket(ContainerSetSlotPacket::class, [6, 7, 8, 9, 10, 11, 12, 13, 14]);
-		self::registerPacket(ContainerAckPacket::class, [6, 7, 8, 9, 10, 11, 12, 13, 14]);
 
 		self::registerPacket(DisconnectPacket::class);
 		self::registerPacket(DropItemPacket::class, [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);

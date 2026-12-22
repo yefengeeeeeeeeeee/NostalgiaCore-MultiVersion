@@ -64,7 +64,6 @@ abstract class ProtocolInfo{
 	const CONTAINER_SET_SLOT_PACKET = 0xb2;
 	const CONTAINER_SET_DATA_PACKET = 0xb3;
 	const CONTAINER_SET_CONTENT_PACKET = 0xb4;
-	const CONTAINER_ACK_PACKET = 0xb5;
 	const CHAT_PACKET = 0xb6;
 	const ADVENTURE_SETTINGS_PACKET = 0xb7;
 	const ENTITY_DATA_PACKET = 0xb8;
@@ -140,7 +139,6 @@ abstract class ProtocolInfo12{
 	const CONTAINER_SET_SLOT_PACKET = 0xb1;
 	const CONTAINER_SET_DATA_PACKET = 0xb2;
 	const CONTAINER_SET_CONTENT_PACKET = 0xb3;
-	const CONTAINER_ACK_PACKET = 0xb4;
 	const CHAT_PACKET = 0xb5;
 	const ADVENTURE_SETTINGS_PACKET = 0xb6;
 	const ENTITY_DATA_PACKET = 0xb7;
@@ -209,7 +207,6 @@ abstract class ProtocolInfo9{
 	const CONTAINER_SET_SLOT_PACKET = 0xb0;
 	const CONTAINER_SET_DATA_PACKET = 0xb1;
 	const CONTAINER_SET_CONTENT_PACKET = 0xb2;
-	const CONTAINER_ACK_PACKET = 0xb3;
 	const CHAT_PACKET = 0xb4;
 	const ENTITY_DATA_PACKET = 0xb5;
 	const ADVENTURE_SETTINGS_PACKET = 0xb6;
@@ -275,7 +272,6 @@ abstract class ProtocolInfo8{
 	const CONTAINER_SET_SLOT_PACKET = 0xad;
 	const CONTAINER_SET_DATA_PACKET = 0xae;
 	const CONTAINER_SET_CONTENT_PACKET = 0xaf;
-	const CONTAINER_ACK_PACKET = 0xb;
 	const CHAT_PACKET = 0xb1;
 	const ENTITY_DATA_PACKET = 0xb2;
 	const ADVENTURE_SETTINGS_PACKET = 0xb3;
@@ -339,7 +335,6 @@ abstract class ProtocolInfo6{
 	const CONTAINER_SET_SLOT_PACKET = 0xab;
 	const CONTAINER_SET_DATA_PACKET = 0xac;
 	const CONTAINER_SET_CONTENT_PACKET = 0xad;
-	const CONTAINER_ACK_PACKET = 0xae;
 	const CHAT_PACKET = 0xaf;
 	const ENTITY_DATA_PACKET = 0xb0;
 	//const ADVENTURE_SETTINGS_PACKET = 0xb3;
@@ -401,7 +396,6 @@ abstract class ProtocolInfo5{
 	const CONTAINER_SET_SLOT_PACKET = 0xa9;
 	const CONTAINER_SET_DATA_PACKET = 0xaa;
 	const CONTAINER_SET_CONTENT_PACKET = 0xab;
-	const CONTAINER_ACK_PACKET = 0xac;
 }
 abstract class ProtocolInfo4{
 
@@ -458,7 +452,6 @@ abstract class ProtocolInfo4{
 	const CONTAINER_SET_SLOT_PACKET = 0xa7;
 	const CONTAINER_SET_DATA_PACKET = 0xa8;
 	const CONTAINER_SET_CONTENT_PACKET = 0xa9;
-	const CONTAINER_ACK_PACKET = 0xaa;
 }
 abstract class ProtocolInfo3{
 
