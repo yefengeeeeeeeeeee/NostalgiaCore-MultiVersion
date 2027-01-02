@@ -28,10 +28,10 @@ class EntityDataPacket extends RakNetDataPacket{
 		$this->y = $this->getByte();
 		$this->z = $this->getShort();
 		if($this->PROTOCOL < 11){
-			$this->line1 = $this->get(Utils::readLShort($this->get(2), false));
-			$this->line2 = $this->get(Utils::readLShort($this->get(2), false));
-			$this->line3 = $this->get(Utils::readLShort($this->get(2), false));
-			$this->line4 = $this->get(Utils::readLShort($this->get(2), false));
+			$this->line1 = $this->getLString();
+			$this->line2 = $this->getLString();
+			$this->line3 = $this->getLString();
+			$this->line4 = $this->getLString();
 			return;
 		}elseif($this->PROTOCOL === 11){
 			$this->line1 = $this->getString();
@@ -49,14 +49,11 @@ class EntityDataPacket extends RakNetDataPacket{
 		$this->putByte($this->y);
 		$this->putShort($this->z);
 		if($this->PROTOCOL < 11){
-			$this->putLShort(strlen($this->line1));
-			$this->put($this->line1);
-			$this->putLShort(strlen($this->line2));
-			$this->put($this->line2);
-			$this->putLShort(strlen($this->line3));
-			$this->put($this->line3);
-			$this->putLShort(strlen($this->line4));
-			$this->put($this->line4);
+			$this->putLString($this->line1);
+			$this->putLString($this->line2);
+			$this->putLString($this->line3);
+			$this->putLString($this->line4);
+			return;
 		}elseif($this->PROTOCOL === 11){
 			$this->putString($this->line1);
 			$this->putString($this->line2);

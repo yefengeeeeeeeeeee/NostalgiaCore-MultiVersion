@@ -404,6 +404,10 @@ class Utils{
 	}
 
 	public static function readLShort($str, $signed = true){
+		if(strlen($str) < 2){
+			return 0;
+		}
+
 		list(, $unpacked) = @unpack("v", $str);
 		if($unpacked > 0x7fff and $signed === true){
 			$unpacked -= 0x10000; // Convert unsigned short to signed short

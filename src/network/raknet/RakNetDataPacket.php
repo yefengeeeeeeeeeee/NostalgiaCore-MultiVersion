@@ -142,6 +142,10 @@ abstract class RakNetDataPacket extends stdClass{
 	protected function getShort($unsigned = false){
 		return Utils::readShort($this->get(2), $unsigned);
 	}
+
+	protected function getLShort($unsigned = false){
+		return Utils::readLShort($this->get(2), false);
+	}
 	
 	public function getSignedByte(){
 		$b = ord($this->get(1));
@@ -176,6 +180,15 @@ abstract class RakNetDataPacket extends stdClass{
 
 	protected function putString($v){
 		$this->putShort(strlen($v));
+		$this->put($v);
+	}
+
+	protected function getLString(){
+		return $this->get($this->getLShort(true));
+	}
+
+	protected function putLString($v){
+		$this->putLShort(strlen($v));
 		$this->put($v);
 	}
 }
